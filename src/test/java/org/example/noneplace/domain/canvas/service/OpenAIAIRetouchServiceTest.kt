@@ -88,20 +88,22 @@ class OpenAIAIRetouchServiceTest {
     }
 
     @Test
-    fun `체험 그림은 그림만 보내고 기본 16색 밖이나 그림 밖 좌표는 버린다`() = runTest {
+    fun `체험 그림은 그림만 보내고 기본 16색·그림에 쓴 색 밖이나 그림 밖 좌표는 버린다`() = runTest {
         answer = """{"refused":false,"message":"완성했어요","edits":[
             {"x":0,"y":0,"color":3},
             {"x":5,"y":5,"color":20},
+            {"x":6,"y":6,"color":40},
             {"x":16,"y":0,"color":3},
             {"x":2,"y":2,"color":2}
         ]}"""
-        val art = IntArray(256).also { it[2 * 16 + 2] = 2 }
+        val art = IntArray(256).also { it[2 * 16 + 2] = 2; it[9 * 16 + 9] = 40 } // 40 = 컬러피커 색
         val result = service.retouchArtwork(art, 16, "")
-        assertEquals(listOf(PixelEdit(0, 0, 3)), result.edits) // (5,5) 색 20 은 기본색 밖, (16,0) 은 그림 밖, (2,2) 는 변화 없음
+        // (5,5) 색 20 은 기본색도 그림에 쓴 색도 아님, (6,6) 색 40 은 그림에 쓴 색이라 허용, (16,0) 은 그림 밖, (2,2) 는 변화 없음
+        assertEquals(listOf(PixelEdit(0, 0, 3), PixelEdit(6, 6, 40)), result.edits)
         val userJson = ObjectMapper().readTree(ObjectMapper().readTree(lastBody)["messages"][1]["content"][0]["text"].asText())
         assertEquals(16, userJson["rows"].size())
         assertEquals(2, userJson["rows"][2][2].asInt())
-        assertEquals(16, userJson["allowedColors"].size())
+        assertEquals(17, userJson["allowedColors"].size())
         assertTrue(userJson["instruction"].asText().contains("rough sketch"))
     }
 }

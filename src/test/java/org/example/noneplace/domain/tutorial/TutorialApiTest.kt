@@ -83,7 +83,7 @@ class TutorialApiTest {
     fun `그림 검증 - 256칸, 기본색만, 빈 그림 안 됨`() {
         val token = guest()
         post("/api/tutorial/retouch", token, mapOf("pixels" to List(255) { 1 })).expectStatus().isBadRequest
-        post("/api/tutorial/retouch", token, mapOf("pixels" to List(256) { 16 })).expectStatus().isBadRequest
+        post("/api/tutorial/retouch", token, mapOf("pixels" to List(256) { 256 })).expectStatus().isBadRequest
         post("/api/tutorial/retouch", token, mapOf("pixels" to List(256) { 0 })).expectStatus().isBadRequest
         post("/api/tutorial/stamp", token, mapOf("pixels" to List(256) { if (it < 3) 1 else 0 }, "name" to "임서하")).expectStatus().isBadRequest
             .expectBody().jsonPath("$.min").isEqualTo(4)

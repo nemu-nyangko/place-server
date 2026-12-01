@@ -23,7 +23,7 @@ data class ArtworkRequest(val pixels: List<Int> = emptyList(), val prompt: Strin
 data class StampRequest(val pixels: List<Int> = emptyList(), val name: String = "")
 
 /**
- * 소개 페이지 체험 API (게스트도 사용). 16×16 그림은 기본색 0~15, 행 우선 256칸.
+ * 소개 페이지 체험 API (게스트도 사용). 16×16 그림은 색 번호 0~255, 행 우선 256칸.
  *
  * 발표장에서는 청취자가 같은 학교 와이파이(같은 공인 IP)로 몰리므로 IP 제한은 넉넉히,
  * 계정당 횟수와 전체 상한으로 비용·도배를 막는다. 관리자(발표자)는 제한 없음.
@@ -76,7 +76,7 @@ class TutorialController(
         }
         if (result.refused) return error(HttpStatus.UNPROCESSABLE_ENTITY, "Refused", "refused" to true, "message" to result.message)
         val out = art.copyOf()
-        for (e in result.edits) if (e.x in 0 until SIZE && e.y in 0 until SIZE && e.color in 0 until 16) out[e.y * SIZE + e.x] = e.color
+        for (e in result.edits) if (e.x in 0 until SIZE && e.y in 0 until SIZE && e.color in 0 until 256) out[e.y * SIZE + e.x] = e.color
         return ResponseEntity.ok(
             mapOf("pixels" to out.toList(), "changed" to out.indices.count { out[it] != art[it] }, "message" to result.message)
         )
@@ -116,9 +116,9 @@ class TutorialController(
         return ResponseEntity.ok(mapOf("x" to stamped.x, "y" to stamped.y, "size" to SIZE, "placed" to stamped.placed))
     }
 
-    /** 정확히 256칸, 기본색 0~15 */
+    /** 정확히 256칸, 색 번호 0~255 (실제 캔버스와 같은 팔레트: 기본 16색 + 컬러피커) */
     private fun validate(pixels: List<Int>): IntArray? =
-        if (pixels.size == SIZE * SIZE && pixels.all { it in 0 until 16 }) pixels.toIntArray() else null
+        if (pixels.size == SIZE * SIZE && pixels.all { it in 0 until 256 }) pixels.toIntArray() else null
 
     /** 제어 문자·구분자(|) 제거, 공백 정리. 1~[MAX_NAME] 글자가 아니면 null */
     private fun cleanName(raw: String): String? {

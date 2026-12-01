@@ -51,7 +51,9 @@ class OpenAIAIRetouchService(
     /** 체험용 그림: 주변 맥락 없이 그림 자체만, 기본색 16개 안에서 */
     override suspend fun retouchArtwork(pixels: IntArray, size: Int, prompt: String): RetouchResult {
         val context = ByteArray(size * size) { pixels[it].toByte() }
-        return run(context, 0, 0, size, size, 0, 0, size, size, prompt, (0 until 16).toSortedSet(), ARTWORK_INSTRUCTION)
+        // 기본 16색 + 그림에 이미 쓴 색(컬러피커로 고른 색)
+        val allowed = (0 until 16).toSortedSet().apply { pixels.forEach { if (it in 0..255) add(it) } }
+        return run(context, 0, 0, size, size, 0, 0, size, size, prompt, allowed, ARTWORK_INSTRUCTION)
     }
 
     /**
