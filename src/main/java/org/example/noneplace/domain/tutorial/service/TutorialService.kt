@@ -83,10 +83,14 @@ class TutorialService(
         return spots
     }
 
-    /** 작품을 빈자리에 넣는다. 자리가 없으면 null */
-    suspend fun stamp(user: PlaceUser, art: IntArray): Stamped? {
+    /**
+     * 작품을 빈자리에 넣는다. 자리가 없으면 null.
+     * 작성자는 계정 이름이 아니라 체험에서 정한 [name] + " (체험)". 게스트·회원·관리자 모두 같은 모양으로 보이도록
+     * 회원 표시(1)로 기록한다 (게스트 표시 👤 없이).
+     */
+    suspend fun stamp(user: PlaceUser, art: IntArray, name: String): Stamped? {
         require(art.size == SIZE * SIZE) { "Artwork must be ${SIZE}x$SIZE" }
-        val owner = "${System.currentTimeMillis() / 1000}|${if (user.isMember) 1 else 0}|${user.displayName.replace('|', ' ')} (체험)"
+        val owner = "${System.currentTimeMillis() / 1000}|1|${name.replace('|', ' ')} (체험)"
         for (window in RECENT_WINDOWS) {
             for (spot in candidates(window).shuffled().take(TRIES)) {
                 val cells = buildString {

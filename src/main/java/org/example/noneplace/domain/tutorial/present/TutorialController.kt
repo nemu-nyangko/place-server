@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.*
 import java.time.Duration
 
 data class ArtworkRequest(val pixels: List<Int> = emptyList(), val prompt: String = "")
+data class StampRequest(val pixels: List<Int> = emptyList(), val name: String = "")
 
 /**
  * 소개 페이지 체험 API (게스트도 사용). 16×16 그림은 기본색 0~15, 행 우선 256칸.
@@ -81,16 +82,17 @@ class TutorialController(
         )
     }
 
-    @Operation(summary = "작품 넣기", description = "16×16 작품을 실제 캔버스의 빈자리(최근 활동이 없는 곳) 중 무작위 한 곳에 넣습니다. 계정당 1번.")
+    @Operation(summary = "작품 넣기", description = "16×16 작품을 실제 캔버스의 빈자리(최근 활동이 없는 곳) 중 무작위 한 곳에 넣습니다. 작성자는 직접 정한 이름 + ' (체험)'. 계정당 1번.")
     @PostMapping("/stamp")
     suspend fun stamp(
-        @RequestBody request: ArtworkRequest,
+        @RequestBody request: StampRequest,
         @RequestHeader("Authorization", required = false) authorization: String?,
         httpRequest: ServerHttpRequest,
     ): ResponseEntity<Map<String, Any>> {
         val user = userService.resolve(authorization) ?: return error(HttpStatus.UNAUTHORIZED, "Unauthorized")
         val art = validate(request.pixels) ?: return error(HttpStatus.BAD_REQUEST, "Invalid artwork")
         if (art.count { it != 0 } < MIN_CELLS) return error(HttpStatus.BAD_REQUEST, "Too few pixels", "min" to MIN_CELLS)
+        val name = cleanName(request.name) ?: return error(HttpStatus.BAD_REQUEST, "Invalid name", "invalidName" to true, "maxName" to MAX_NAME)
 
         val key = stampedKey(user)
         if (!user.isAdmin) {
@@ -102,7 +104,7 @@ class TutorialController(
             }
         }
         val stamped = try {
-            tutorialService.stamp(user, art)
+            tutorialService.stamp(user, art, name)
         } catch (e: Exception) {
             if (!user.isAdmin) stringRedisTemplate.delete(key).awaitSingleOrNull()
             throw e
@@ -118,6 +120,13 @@ class TutorialController(
     private fun validate(pixels: List<Int>): IntArray? =
         if (pixels.size == SIZE * SIZE && pixels.all { it in 0 until 16 }) pixels.toIntArray() else null
 
+    /** 제어 문자·구분자(|) 제거, 공백 정리. 1~[MAX_NAME] 글자가 아니면 null */
+    private fun cleanName(raw: String): String? {
+        val name = raw.filter { !it.isISOControl() && it != '|' }.trim().replace(Regex("\\s+"), " ")
+        val length = name.codePointCount(0, name.length)
+        return if (length in 1..MAX_NAME) name else null
+    }
+
     private fun stampedKey(user: PlaceUser) = "tutorial-stamped:${user.id}"
 
     private fun error(status: HttpStatus, message: String, vararg extra: Pair<String, Any>): ResponseEntity<Map<String, Any>> =
@@ -126,6 +135,7 @@ class TutorialController(
     companion object {
         private const val MAX_PROMPT = 300
         private const val MIN_CELLS = 4
+        const val MAX_NAME = 12
         private const val HOUR = 3600L
         private const val DAY = 86400L
         private const val AI_PER_USER_PER_DAY = 3L

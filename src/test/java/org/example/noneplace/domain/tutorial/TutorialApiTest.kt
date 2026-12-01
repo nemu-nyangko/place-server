@@ -85,25 +85,30 @@ class TutorialApiTest {
         post("/api/tutorial/retouch", token, mapOf("pixels" to List(255) { 1 })).expectStatus().isBadRequest
         post("/api/tutorial/retouch", token, mapOf("pixels" to List(256) { 16 })).expectStatus().isBadRequest
         post("/api/tutorial/retouch", token, mapOf("pixels" to List(256) { 0 })).expectStatus().isBadRequest
-        post("/api/tutorial/stamp", token, mapOf("pixels" to List(256) { if (it < 3) 1 else 0 })).expectStatus().isBadRequest
+        post("/api/tutorial/stamp", token, mapOf("pixels" to List(256) { if (it < 3) 1 else 0 }, "name" to "임서하")).expectStatus().isBadRequest
             .expectBody().jsonPath("$.min").isEqualTo(4)
+        // 이름은 필수, 1~12글자 (공백·제어 문자만이면 빈 이름)
+        for (bad in listOf("", "   ", "\u0007|", "가".repeat(13)))
+            post("/api/tutorial/stamp", token, mapOf("pixels" to art(), "name" to bad)).expectStatus().isBadRequest
+                .expectBody().jsonPath("$.invalidName").isEqualTo(true)
         post("/api/tutorial/retouch", null, mapOf("pixels" to art())).expectStatus().isUnauthorized
     }
 
     @Test
     fun `작품은 빈자리에 들어가고 흰 칸은 쓰지 않는다, 계정당 1번`() {
         val token = guest()
-        val res = json(post("/api/tutorial/stamp", token, mapOf("pixels" to art(5))).expectStatus().isOk)
+        val res = json(post("/api/tutorial/stamp", token, mapOf("pixels" to art(5), "name" to "  임서하  ")).expectStatus().isOk)
         val x = (res["x"] as Number).toInt()
         val y = (res["y"] as Number).toInt()
         assertEquals(16, res["placed"])
         webTestClient.get().uri("/api/canvas/pixel?x=${x + 7}&y=${y + 7}").exchange().expectBody()
             .jsonPath("$.color").isEqualTo(5)
-            .jsonPath("$.name").isEqualTo("게스트 (체험)")
+            .jsonPath("$.name").isEqualTo("임서하 (체험)")
+            .jsonPath("$.member").isEqualTo(true)
         // 흰 칸(투명)은 작성자 기록도 남기지 않는다
         webTestClient.get().uri("/api/canvas/pixel?x=$x&y=$y").exchange().expectBody().jsonPath("$.name").doesNotExist()
 
-        post("/api/tutorial/stamp", token, mapOf("pixels" to art(5))).expectStatus().isEqualTo(409)
+        post("/api/tutorial/stamp", token, mapOf("pixels" to art(5), "name" to "  임서하  ")).expectStatus().isEqualTo(409)
             .expectBody().jsonPath("$.alreadyStamped").isEqualTo(true)
         webTestClient.get().uri("/api/tutorial").header("Authorization", "Bearer $token").exchange()
             .expectBody().jsonPath("$.stamped").isEqualTo(true)
@@ -112,7 +117,7 @@ class TutorialApiTest {
     @Test
     fun `최근 활동 근처와 이미 그림이 있는 곳은 후보에서 빠진다`() {
         // 관리자가 한 번 넣으면 그 주변은 최근 활동이 된다
-        val first = json(post("/api/tutorial/stamp", admin, mapOf("pixels" to art(7))).expectStatus().isOk)
+        val first = json(post("/api/tutorial/stamp", admin, mapOf("pixels" to art(7), "name" to "발표자")).expectStatus().isOk)
         val fx = (first["x"] as Number).toInt()
         val fy = (first["y"] as Number).toInt()
         waitMirror(fx + 7, fy + 7, 7)
@@ -127,7 +132,7 @@ class TutorialApiTest {
             assertEquals(0, canvas[yy * 512 + xx].toInt(), "spot $s not empty at $xx,$yy")
 
         // 관리자는 여러 번 넣을 수 있고, 두 번째 작품은 첫 작품에서 떨어진 자리에 들어간다
-        val second = json(post("/api/tutorial/stamp", admin, mapOf("pixels" to art(7))).expectStatus().isOk)
+        val second = json(post("/api/tutorial/stamp", admin, mapOf("pixels" to art(7), "name" to "발표자")).expectStatus().isOk)
         val sx = (second["x"] as Number).toInt()
         val sy = (second["y"] as Number).toInt()
         assertTrue(abs(sx - fx) >= 16 + 24 || abs(sy - fy) >= 16 + 24) { "($sx,$sy) too close to ($fx,$fy)" }
