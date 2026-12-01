@@ -43,15 +43,32 @@ class OpenAIAIRetouchService(
         val cw = minOf(CANVAS, x + width + MARGIN) - cx
         val ch = minOf(CANVAS, y + height + MARGIN) - cy
         val context = mirror.region(cx, cy, cw, ch)
-        fun at(px: Int, py: Int) = context[(py - cy) * cw + (px - cx)].toInt() and 0xFF
-
-        val rows = List(height) { r -> List(width) { c -> at(x + c, y + r) } }
         val present = (context.map { it.toInt() and 0xFF }).toSortedSet()
         val allowed = (0 until 16).toSortedSet().apply { addAll(present) }
+        return run(context, cx, cy, cw, ch, x, y, width, height, prompt, allowed, DEFAULT_INSTRUCTION)
+    }
+
+    /** 체험용 그림: 주변 맥락 없이 그림 자체만, 기본색 16개 안에서 */
+    override suspend fun retouchArtwork(pixels: IntArray, size: Int, prompt: String): RetouchResult {
+        val context = ByteArray(size * size) { pixels[it].toByte() }
+        return run(context, 0, 0, size, size, 0, 0, size, size, prompt, (0 until 16).toSortedSet(), ARTWORK_INSTRUCTION)
+    }
+
+    /**
+     * [context] 는 (cx, cy)부터 cw×ch 영역의 색 번호. 그 안의 (x, y) width×height 가 다듬을 곳.
+     * 돌려주는 edits 좌표 = (x, y) 기준 절대 좌표.
+     */
+    private suspend fun run(
+        context: ByteArray, cx: Int, cy: Int, cw: Int, ch: Int,
+        x: Int, y: Int, width: Int, height: Int,
+        prompt: String, allowed: Set<Int>, defaultInstruction: String,
+    ): RetouchResult {
+        fun at(px: Int, py: Int) = context[(py - cy) * cw + (px - cx)].toInt() and 0xFF
+        val rows = List(height) { r -> List(width) { c -> at(x + c, y + r) } }
 
         val userJson = objectMapper.writeValueAsString(
             mapOf(
-                "instruction" to prompt.ifBlank { "Tidy up and improve this pixel art naturally." },
+                "instruction" to prompt.ifBlank { defaultInstruction },
                 "width" to width,
                 "height" to height,
                 "rows" to rows,
@@ -119,6 +136,11 @@ class OpenAIAIRetouchService(
         private const val CANVAS = 512
         private const val MARGIN = 6
         private const val CELL = 24
+        private const val DEFAULT_INSTRUCTION = "Tidy up and improve this pixel art naturally."
+        /** 체험: 처음 그려 본 거친 낙서를 그 의도대로 완성된 작품으로 */
+        private const val ARTWORK_INSTRUCTION =
+            "This is a rough sketch drawn by a first-time user. Keep what they drew recognizable and finish it into a clean, " +
+                "charming pixel artwork: fix wobbly lines, add outline, shading or small details. Keep the white background white."
 
         private val SYSTEM_PROMPT = """
             You are a pixel artist editing a small region of a shared pixel canvas used by students at a Korean high school.

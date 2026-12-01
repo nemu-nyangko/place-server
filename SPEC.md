@@ -179,6 +179,44 @@ DataGSM 클라이언트 설정: 스코프 `openid datagsm:account_read datagsm:s
 
 ---
 
+## 소개 페이지 체험 API (게스트 포함, 인증 필요)
+
+16×16 그림 `pixels` 는 행 우선 256칸, 각 칸은 기본색 0~15(0 = 흰색 = 투명). 관리자(발표자)는 횟수 제한이 없습니다.
+
+### `GET /api/tutorial`
+
+```json
+{ "aiAvailable": true, "stamped": false, "size": 16 }   // stamped = 이미 작품을 넣었는지
+```
+
+### `POST /api/tutorial/retouch`
+
+```json
+{ "pixels": [0, 0, 2, ...], "prompt": "더 귀엽게" }   // prompt 는 비워도 됨(최대 300자)
+→ 200 { "pixels": [...256칸], "changed": 23, "message": "AI 설명" }
+```
+
+실제 캔버스는 바뀌지 않습니다. 계정당 하루 3번, IP당 시간당 120번, 서버 전체 분당 30번.
+`400` 그림 형식 오류·빈 그림 · `422` 부적절한 요청이라 거절(message) · `429` 횟수 초과 · `502` AI 실패 · `503` AI 미설정.
+
+### `POST /api/tutorial/stamp`
+
+```json
+{ "pixels": [...256칸] }
+→ 200 { "x": 216, "y": 96, "size": 16, "placed": 41 }   // 작품 왼쪽 위 좌표, 실제로 쓴 칸 수
+```
+
+서버가 자리를 고릅니다.
+- 후보: 8칸 간격 격자, 가장자리 4칸 안쪽
+- 작품 16×16과 둘레 2칸이 전부 흰색인 곳만 (남의 그림을 덮지 않음)
+- 최근 30분 안에 바뀐 칸에서 24칸 이내인 자리는 제외 (없으면 10분으로 줄여 다시)
+- 남은 후보 중 무작위. 쓰기 직전에 Lua 로 빈자리를 다시 확인하고, 그사이 누가 찍었으면 다른 후보로
+- 흰 칸은 쓰지 않음. 작성자는 `<이름> (체험)`, 픽셀 스톡은 쓰지 않음
+
+계정당 1번(7일), IP당 시간당 120번. `400` 그림 형식 오류·칠한 칸 4개 미만 · `409` 이미 넣음 · `429` 횟수 초과 · `503` 빈자리 없음.
+
+---
+
 ## WebSocket `WS /ws-canvas`
 
 클라이언트는 메시지를 보낼 필요가 없습니다. 서버는 30초마다 Ping을 보냅니다.
@@ -206,6 +244,7 @@ DataGSM 클라이언트 설정: 스코프 `openid datagsm:account_read datagsm:s
 | `canvas-owner` | Hash | field=offset, value=`<epochSec>|<회원 1/0>|<이름>` |
 | `pixel-stock:<userId>` | Hash | `stock`, `lastRefillAt` (TTL = 가득 차는 시간) |
 | `ai-retouch-cooldown:<userId>` | String | TTL = 남은 쿨타임 |
+| `tutorial-stamped:<userId>` | String | 체험 작품을 넣었는지 (TTL 7일) |
 | `oauth-state:<state>` | String | PKCE verifier + return_to (TTL 10분, 1회용) |
 | `rate:<bucket>:<window>` | String | 고정 윈도우 카운터 |
 | `online-instances` | Hash | field=instanceId, value=`<접속수>:<epochSec>` |

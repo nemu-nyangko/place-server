@@ -86,4 +86,22 @@ class OpenAIAIRetouchServiceTest {
         assertTrue(result.refused)
         assertTrue(result.edits.isEmpty())
     }
+
+    @Test
+    fun `체험 그림은 그림만 보내고 기본 16색 밖이나 그림 밖 좌표는 버린다`() = runTest {
+        answer = """{"refused":false,"message":"완성했어요","edits":[
+            {"x":0,"y":0,"color":3},
+            {"x":5,"y":5,"color":20},
+            {"x":16,"y":0,"color":3},
+            {"x":2,"y":2,"color":2}
+        ]}"""
+        val art = IntArray(256).also { it[2 * 16 + 2] = 2 }
+        val result = service.retouchArtwork(art, 16, "")
+        assertEquals(listOf(PixelEdit(0, 0, 3)), result.edits) // (5,5) 색 20 은 기본색 밖, (16,0) 은 그림 밖, (2,2) 는 변화 없음
+        val userJson = ObjectMapper().readTree(ObjectMapper().readTree(lastBody)["messages"][1]["content"][0]["text"].asText())
+        assertEquals(16, userJson["rows"].size())
+        assertEquals(2, userJson["rows"][2][2].asInt())
+        assertEquals(16, userJson["allowedColors"].size())
+        assertTrue(userJson["instruction"].asText().contains("rough sketch"))
+    }
 }

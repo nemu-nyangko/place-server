@@ -15,6 +15,8 @@ import java.util.zip.GZIPOutputStream
 @Component
 class CanvasMirror {
     private val pixels = ByteArray(SIZE)
+    /** 칸마다 마지막으로 바뀐 시각(epoch 초, 0 = 이 인스턴스가 본 적 없음). 체험 작품 자리 고르기에 쓴다 */
+    private val changedAt = IntArray(SIZE)
     private val pending = ArrayList<ByteArray>()
     private var version = 0L
 
@@ -54,6 +56,7 @@ class CanvasMirror {
             val y = ((packed[i + 2].toInt() and 0xFF) shl 8) or (packed[i + 3].toInt() and 0xFF)
             if (x in 0 until WIDTH && y in 0 until WIDTH) {
                 pixels[y * WIDTH + x] = packed[i + 4]
+                changedAt[y * WIDTH + x] = nowSeconds()
             }
             i += PIXEL_BYTES
         }
@@ -61,6 +64,17 @@ class CanvasMirror {
 
     @Synchronized
     fun snapshot(): ByteArray = pixels.copyOf()
+
+    @Synchronized
+    fun changedAtSnapshot(): IntArray = changedAt.copyOf()
+
+    /** 재시작 직후 Redis 작성자 기록의 시각으로 최근 활동을 채운다(더 최근 값은 그대로) */
+    @Synchronized
+    fun seedChangedAt(offset: Int, epochSeconds: Int) {
+        if (offset in 0 until SIZE && epochSeconds > changedAt[offset]) changedAt[offset] = epochSeconds
+    }
+
+    private fun nowSeconds(): Int = (System.currentTimeMillis() / 1000).toInt()
 
     @Synchronized
     fun region(x: Int, y: Int, width: Int, height: Int): ByteArray {

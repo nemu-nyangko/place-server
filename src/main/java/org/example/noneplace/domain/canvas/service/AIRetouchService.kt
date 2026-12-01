@@ -13,4 +13,10 @@ data class RetouchResult(val edits: List<PixelEdit>, val message: String = "", v
 interface AIRetouchService {
     /** (x, y)부터 width×height 영역을 [prompt] 대로 다듬는다. 현재 픽셀은 구현이 미러에서 직접 읽는다. */
     suspend fun retouch(x: Int, y: Int, width: Int, height: Int, prompt: String): RetouchResult
+
+    /**
+     * 체험용: 캔버스와 상관없는 size×size 그림([pixels], 행 우선, 기본색 0~15)을 다듬는다.
+     * 돌려주는 edits 의 좌표는 그림 안 좌표(0..size-1)이고 색은 기본색만.
+     */
+    suspend fun retouchArtwork(pixels: IntArray, size: Int, prompt: String): RetouchResult
 }

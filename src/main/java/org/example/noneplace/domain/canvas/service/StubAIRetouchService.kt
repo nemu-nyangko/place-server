@@ -18,4 +18,12 @@ class StubAIRetouchService(private val mirror: CanvasMirror) : AIRetouchService 
         }
         return RetouchResult(edits, "stub")
     }
+
+    /** 칠한 칸만 색 번호 +1 (흰색 0 은 그대로) */
+    override suspend fun retouchArtwork(pixels: IntArray, size: Int, prompt: String): RetouchResult {
+        val edits = pixels.indices.filter { pixels[it] != 0 }.map { i ->
+            PixelEdit(i % size, i / size, pixels[i] % 15 + 1)
+        }
+        return RetouchResult(edits, "stub")
+    }
 }
