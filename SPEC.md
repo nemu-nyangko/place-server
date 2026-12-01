@@ -179,14 +179,17 @@ DataGSM 클라이언트 설정: 스코프 `openid datagsm:account_read datagsm:s
 
 ---
 
-## 소개 페이지 체험 API (게스트 포함, 인증 필요)
+## 소개 페이지 체험 API (관리자만)
 
-16×16 그림 `pixels` 는 행 우선 256칸, 각 칸은 실제 캔버스와 같은 색 번호 0~255(0 = 흰색 = 투명). 관리자(발표자)는 횟수 제한이 없습니다.
+부스에서 관리자 기기로만 진행하므로 관리자만 씁니다. 로그인 안 함 `401`, 게스트·일반 회원 `403` (`adminOnly: true`).
+아무나 쓰면 캔버스에 16×16 작품을 끝없이 넣을 수 있기 때문입니다.
+
+16×16 그림 `pixels` 는 행 우선 256칸, 각 칸은 실제 캔버스와 같은 색 번호 0~255(0 = 흰색 = 투명).
 
 ### `GET /api/tutorial`
 
 ```json
-{ "aiAvailable": true, "stamped": false, "size": 16 }   // stamped = 이미 작품을 넣었는지
+{ "aiAvailable": true, "size": 16 }
 ```
 
 ### `POST /api/tutorial/retouch`
@@ -196,7 +199,7 @@ DataGSM 클라이언트 설정: 스코프 `openid datagsm:account_read datagsm:s
 → 200 { "pixels": [...256칸], "changed": 23, "message": "AI 설명" }
 ```
 
-실제 캔버스는 바뀌지 않습니다. AI 는 기본 16색과 그림에 이미 쓴 색만 씁니다. 계정당 하루 3번, IP당 시간당 120번, 서버 전체 분당 30번.
+실제 캔버스는 바뀌지 않습니다. AI 는 기본 16색과 그림에 이미 쓴 색만 씁니다. AI 비용을 지키려고 서버 전체 분당 30번까지.
 `400` 그림 형식 오류·빈 그림 · `422` 부적절한 요청이라 거절(message) · `429` 횟수 초과 · `502` AI 실패 · `503` AI 미설정.
 
 ### `POST /api/tutorial/stamp`
@@ -212,9 +215,9 @@ DataGSM 클라이언트 설정: 스코프 `openid datagsm:account_read datagsm:s
 - 최근 30분 안에 바뀐 칸에서 24칸 이내인 자리는 제외 (없으면 10분으로 줄여 다시)
 - 남은 후보 중 무작위. 쓰기 직전에 Lua 로 빈자리를 다시 확인하고, 그사이 누가 찍었으면 다른 후보로
 - 흰 칸은 쓰지 않음. 픽셀 스톡은 쓰지 않음
-- 작성자는 계정 이름이 아니라 요청의 `name` + ` (체험)` (예: `임서하 (체험)`). 게스트·회원·관리자 모두 같은 모양(회원 표시)으로 기록. `name` 은 앞뒤 공백·제어 문자·`|` 를 빼고 1~12글자
+- 작성자는 계정 이름이 아니라 요청의 `name` + ` (체험)` (예: `임서하 (체험)`). 회원 표시로 기록. `name` 은 앞뒤 공백·제어 문자·`|` 를 빼고 1~12글자
 
-계정당 1번(7일), IP당 시간당 120번. `400` 그림 형식 오류·칠한 칸 4개 미만(`min`)·이름 없음/12글자 초과(`invalidName`, `maxName`) · `409` 이미 넣음 · `429` 횟수 초과 · `503` 빈자리 없음.
+횟수 제한 없음(관리자 전용). `400` 그림 형식 오류·칠한 칸 4개 미만(`min`)·이름 없음/12글자 초과(`invalidName`, `maxName`) · `503` 빈자리 없음.
 
 ---
 
@@ -245,7 +248,6 @@ DataGSM 클라이언트 설정: 스코프 `openid datagsm:account_read datagsm:s
 | `canvas-owner` | Hash | field=offset, value=`<epochSec>|<회원 1/0>|<이름>` |
 | `pixel-stock:<userId>` | Hash | `stock`, `lastRefillAt` (TTL = 가득 차는 시간) |
 | `ai-retouch-cooldown:<userId>` | String | TTL = 남은 쿨타임 |
-| `tutorial-stamped:<userId>` | String | 체험 작품을 넣었는지 (TTL 7일) |
 | `oauth-state:<state>` | String | PKCE verifier + return_to (TTL 10분, 1회용) |
 | `rate:<bucket>:<window>` | String | 고정 윈도우 카운터 |
 | `online-instances` | Hash | field=instanceId, value=`<접속수>:<epochSec>` |

@@ -54,34 +54,38 @@ class TutorialApiTest {
         }
     }
 
+    private val student get() = authTokenService.issueMember(PlaceUser("m:1234", UserType.MEMBER, "학생", 1, 1, 1))
+
     @Test
-    fun `게스트도 체험 상태를 볼 수 있다`() {
-        webTestClient.get().uri("/api/tutorial").header("Authorization", "Bearer ${guest()}").exchange()
+    fun `관리자만 쓸 수 있다 - 게스트와 일반 회원은 403`() {
+        for (token in listOf(guest(), student)) {
+            webTestClient.get().uri("/api/tutorial").header("Authorization", "Bearer $token").exchange()
+                .expectStatus().isForbidden.expectBody().jsonPath("$.adminOnly").isEqualTo(true)
+            post("/api/tutorial/retouch", token, mapOf("pixels" to art())).expectStatus().isForbidden
+            post("/api/tutorial/stamp", token, mapOf("pixels" to art(), "name" to "임서하")).expectStatus().isForbidden
+        }
+        webTestClient.get().uri("/api/tutorial").exchange().expectStatus().isUnauthorized
+        webTestClient.get().uri("/api/tutorial").header("Authorization", "Bearer $admin").exchange()
             .expectStatus().isOk.expectBody()
             .jsonPath("$.aiAvailable").isEqualTo(true)
-            .jsonPath("$.stamped").isEqualTo(false)
             .jsonPath("$.size").isEqualTo(16)
-        webTestClient.get().uri("/api/tutorial").exchange().expectStatus().isUnauthorized
     }
 
     @Test
-    fun `AI 리터치는 다듬은 256칸을 돌려주고 실제 캔버스는 안 바뀐다, 계정당 하루 3번`() {
-        val token = guest()
-        val body = json(post("/api/tutorial/retouch", token, mapOf("pixels" to art(), "prompt" to "")).expectStatus().isOk)
+    fun `AI 리터치는 다듬은 256칸을 돌려주고 실제 캔버스는 안 바뀐다`() {
+        val body = json(post("/api/tutorial/retouch", admin, mapOf("pixels" to art(), "prompt" to "")).expectStatus().isOk)
         @Suppress("UNCHECKED_CAST") val out = body["pixels"] as List<Int>
         assertEquals(256, out.size)
         assertEquals(3, out[6 * 16 + 6]) // 가짜 AI: 칠한 칸 색 +1
         assertEquals(0, out[0]) // 흰 배경은 그대로
         assertEquals(16, body["changed"])
-        repeat(2) { post("/api/tutorial/retouch", token, mapOf("pixels" to art())).expectStatus().isOk }
-        post("/api/tutorial/retouch", token, mapOf("pixels" to art())).expectStatus().isEqualTo(429)
-        // 관리자는 제한 없음
+        // 부스에서 여러 번 시연할 수 있게 계정당 횟수 제한은 없다
         repeat(4) { post("/api/tutorial/retouch", admin, mapOf("pixels" to art())).expectStatus().isOk }
     }
 
     @Test
-    fun `그림 검증 - 256칸, 기본색만, 빈 그림 안 됨`() {
-        val token = guest()
+    fun `그림 형식이 틀리거나 칠한 칸이 너무 적으면 400`() {
+        val token = admin
         post("/api/tutorial/retouch", token, mapOf("pixels" to List(255) { 1 })).expectStatus().isBadRequest
         post("/api/tutorial/retouch", token, mapOf("pixels" to List(256) { 256 })).expectStatus().isBadRequest
         post("/api/tutorial/retouch", token, mapOf("pixels" to List(256) { 0 })).expectStatus().isBadRequest
@@ -91,13 +95,11 @@ class TutorialApiTest {
         for (bad in listOf("", "   ", "\u0007|", "가".repeat(13)))
             post("/api/tutorial/stamp", token, mapOf("pixels" to art(), "name" to bad)).expectStatus().isBadRequest
                 .expectBody().jsonPath("$.invalidName").isEqualTo(true)
-        post("/api/tutorial/retouch", null, mapOf("pixels" to art())).expectStatus().isUnauthorized
     }
 
     @Test
-    fun `작품은 빈자리에 들어가고 흰 칸은 쓰지 않는다, 계정당 1번`() {
-        val token = guest()
-        val res = json(post("/api/tutorial/stamp", token, mapOf("pixels" to art(5), "name" to "  임서하  ")).expectStatus().isOk)
+    fun `작품은 빈자리에 들어가고 흰 칸은 쓰지 않는다, 작성자는 정한 이름`() {
+        val res = json(post("/api/tutorial/stamp", admin, mapOf("pixels" to art(5), "name" to "  임서하  ")).expectStatus().isOk)
         val x = (res["x"] as Number).toInt()
         val y = (res["y"] as Number).toInt()
         assertEquals(16, res["placed"])
@@ -107,11 +109,6 @@ class TutorialApiTest {
             .jsonPath("$.member").isEqualTo(true)
         // 흰 칸(투명)은 작성자 기록도 남기지 않는다
         webTestClient.get().uri("/api/canvas/pixel?x=$x&y=$y").exchange().expectBody().jsonPath("$.name").doesNotExist()
-
-        post("/api/tutorial/stamp", token, mapOf("pixels" to art(5), "name" to "  임서하  ")).expectStatus().isEqualTo(409)
-            .expectBody().jsonPath("$.alreadyStamped").isEqualTo(true)
-        webTestClient.get().uri("/api/tutorial").header("Authorization", "Bearer $token").exchange()
-            .expectBody().jsonPath("$.stamped").isEqualTo(true)
     }
 
     @Test
@@ -131,7 +128,7 @@ class TutorialApiTest {
         for (s in spots.shuffled().take(200)) for (yy in s.y - 2 until s.y + 18) for (xx in s.x - 2 until s.x + 18)
             assertEquals(0, canvas[yy * 512 + xx].toInt(), "spot $s not empty at $xx,$yy")
 
-        // 관리자는 여러 번 넣을 수 있고, 두 번째 작품은 첫 작품에서 떨어진 자리에 들어간다
+        // 여러 번 넣을 수 있고, 두 번째 작품은 첫 작품에서 떨어진 자리에 들어간다
         val second = json(post("/api/tutorial/stamp", admin, mapOf("pixels" to art(7), "name" to "발표자")).expectStatus().isOk)
         val sx = (second["x"] as Number).toInt()
         val sy = (second["y"] as Number).toInt()

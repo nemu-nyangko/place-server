@@ -3,7 +3,6 @@ package org.example.noneplace.domain.tutorial.service
 import kotlinx.coroutines.reactive.awaitSingle
 import org.example.noneplace.domain.canvas.service.CanvasMirror
 import org.example.noneplace.domain.canvas.service.CanvasService
-import org.example.noneplace.domain.user.model.PlaceUser
 import org.slf4j.LoggerFactory
 import org.springframework.boot.context.event.ApplicationReadyEvent
 import org.springframework.context.event.EventListener
@@ -88,7 +87,7 @@ class TutorialService(
      * 작성자는 계정 이름이 아니라 체험에서 정한 [name] + " (체험)". 게스트·회원·관리자 모두 같은 모양으로 보이도록
      * 회원 표시(1)로 기록한다 (게스트 표시 👤 없이).
      */
-    suspend fun stamp(user: PlaceUser, art: IntArray, name: String): Stamped? {
+    suspend fun stamp(art: IntArray, name: String): Stamped? {
         require(art.size == SIZE * SIZE) { "Artwork must be ${SIZE}x$SIZE" }
         val owner = "${System.currentTimeMillis() / 1000}|1|${name.replace('|', ' ')} (체험)"
         for (window in RECENT_WINDOWS) {
@@ -105,7 +104,7 @@ class TutorialService(
                     ),
                 ).awaitSingle()
                 if (placed >= 0) {
-                    log.info("Tutorial artwork by {} at ({},{}) cells={} window={}s", user.id, spot.x, spot.y, placed, window)
+                    log.info("Tutorial artwork '{}' at ({},{}) cells={} window={}s", name, spot.x, spot.y, placed, window)
                     return Stamped(spot.x, spot.y, placed.toInt())
                 }
             }
